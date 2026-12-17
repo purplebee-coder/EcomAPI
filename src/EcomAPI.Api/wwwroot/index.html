@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcomAPI — Interactive ASP.NET Core Portfolio Playground</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">E</div>
+      <div>
+        <h1>EcomAPI <span class="tag">.NET 10</span></h1>
+        <p class="subtitle">ASP.NET Core REST API • JWT Rotation • Atomic Orders • HMAC Webhooks</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div id="healthBadge" class="health-pill health-loading">
+        <span class="dot"></span>
+        <span>Checking API...</span>
+      </div>
+      <a href="/swagger" target="_blank" rel="noopener" class="btn btn-secondary">Swagger OpenAPI ↗</a>
+    </div>
+  </header>
+
+  <section class="auth-bar">
+    <div class="auth-status">
+      <span class="label">Session:</span>
+      <span id="sessionBadge" class="session-pill guest">Guest (Unauthenticated)</span>
+      <span id="tokenExpiry" class="muted"></span>
+    </div>
+    <div class="auth-controls">
+      <button class="btn btn-primary" onclick="demoLogin('alex@ecomapi.dev', 'Customer@123')">Demo Customer</button>
+      <button class="btn btn-accent" onclick="demoLogin('admin@ecomapi.dev', 'Admin@123')">Demo Admin</button>
+      <button class="btn btn-secondary" onclick="openAuthModal()">Login / Register</button>
+      <button id="btnRefresh" class="btn btn-secondary" onclick="refreshTokens()" disabled>Rotate JWT</button>
+      <button id="btnMe" class="btn btn-secondary" onclick="fetchMe()" disabled>/me</button>
+      <button id="btnLogout" class="btn btn-danger" onclick="logout()" disabled>Logout</button>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <section class="main-pane">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="catalog" onclick="switchTab('catalog')">1. Catalog &amp; Cart <span id="cartCountBadge" class="pill">0</span></button>
+        <button class="tab" data-tab="orders" onclick="switchTab('orders')">2. Checkout &amp; Orders</button>
+        <button class="tab" data-tab="payments" onclick="switchTab('payments')">3. Payments &amp; Webhooks</button>
+        <button class="tab" data-tab="jwt" onclick="switchTab('jwt')">4. JWT &amp; Architecture</button>
+      </nav>
+
+      <!-- TAB 1: CATALOG -->
+      <div id="tab-catalog" class="tab-panel active">
+        <div class="toolbar">
+          <input id="searchInput" type="search" placeholder="Search products, SKU, description..." oninput="debouncedLoadProducts()" />
+          <select id="categoryFilter" onchange="loadProducts()">
+            <option value="">All Categories</option>
+          </select>
+          <select id="sortSelect" onchange="loadProducts()">
+            <option value="newest">Newest</option>
+            <option value="price_asc">Price: Low → High</option>
+            <option value="price_desc">Price: High → Low</option>
+            <option value="rating">Top Rated</option>
+            <option value="name">Name (A–Z)</option>
+          </select>
+          <label class="checkbox-label">
+            <input id="inStockOnly" type="checkbox" onchange="loadProducts()" />
+            In Stock
+          </label>
+          <button id="btnToggleCreateProduct" class="btn btn-accent hidden" onclick="toggleCreateProduct()">+ New Product</button>
+        </div>
+
+        <form id="createProductForm" class="card form-grid hidden" onsubmit="createProduct(event)">
+          <h3>Create Catalog Product (Admin RBAC)</h3>
+          <div class="grid-3">
+            <input name="sku" placeholder="SKU (e.g. MIC-USB-009)" required />
+            <input name="name" placeholder="Product Name" required />
+            <input name="category" placeholder="Category (e.g. Audio)" required />
+            <input name="price" type="number" step="0.01" min="0.01" placeholder="Price (USD)" required />
+            <input name="stock" type="number" min="0" placeholder="Initial Stock" required />
+            <input name="imageUrl" placeholder="Image URL (optional)" />
+          </div>
+          <textarea name="description" rows="2" placeholder="Product description..." required></textarea>
+          <div class="row-end">
+            <button type="button" class="btn btn-secondary" onclick="toggleCreateProduct()">Cancel</button>
+            <button type="submit" class="btn btn-accent">Create Product</button>
+          </div>
+        </form>
+
+        <div id="productGrid" class="product-grid"></div>
+      </div>
+
+      <!-- TAB 2: ORDERS & CHECKOUT -->
+      <div id="tab-orders" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h3>Atomic Order Checkout</h3>
+              <span class="muted">8% Tax • Free Shipping ≥ $150</span>
+            </div>
+            <div id="cartItems" class="cart-list"></div>
+
+            <div class="form-stack">
+              <div class="grid-2">
+                <div>
+                  <label class="field-label">Coupon Code</label>
+                  <select id="couponInput">
+                    <option value="">None</option>
+                    <option value="SAVE10">SAVE10 (10% off)</option>
+                    <option value="WELCOME15">WELCOME15 (15% off)</option>
+                    <option value="INVALID99">INVALID99 (Test 400 Error)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">Idempotency-Key Header</label>
+                  <div class="input-group">
+                    <input id="idempotencyKeyInput" type="text" placeholder="Auto or custom key" />
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateIdempotencyKey()">New</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <input id="shipFullName" value="Alex Mercer" placeholder="Full Name" />
+                <input id="shipLine1" value="742 Evergreen Terrace" placeholder="Address Line 1" />
+                <input id="shipCity" value="Austin" placeholder="City" />
+                <input id="shipState" value="TX" placeholder="State" />
+                <input id="shipPostal" value="78701" placeholder="Postal Code" />
+                <input id="shipCountry" value="US" maxlength="2" placeholder="Country (2-letter)" />
+              </div>
+
+              <div class="row-between">
+                <button type="button" class="btn btn-secondary" onclick="clearCart()">Clear Cart</button>
+                <button type="button" class="btn btn-primary" onclick="placeOrder()">Place Order (POST /orders)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Orders</h3>
+              <button class="btn btn-secondary btn-sm" onclick="loadOrders()">Refresh</button>
+            </div>
+            <div id="ordersList" class="stack-list">
+              <p class="muted">Sign in to view your orders (or all orders as Admin).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: PAYMENTS & WEBHOOKS -->
+      <div id="tab-payments" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h3>Stripe-Style Payment Intents</h3>
+              <button class="btn btn-secondary btn-sm" onclick="loadOrders()">Sync Orders</button>
+            </div>
+            <div class="form-stack">
+              <label class="field-label">Target Order</label>
+              <select id="paymentOrderSelect" onchange="loadPaymentsForSelectedOrder()"></select>
+
+              <div class="row-gap">
+                <button class="btn btn-primary" onclick="createPaymentIntent()">1. Create Intent</button>
+                <button class="btn btn-secondary" onclick="loadPaymentsForSelectedOrder()">Fetch Order Payments</button>
+              </div>
+
+              <label class="field-label">Active Provider Intent ID</label>
+              <input id="activeIntentId" placeholder="pi_..." />
+
+              <div class="grid-3">
+                <select id="cardBrand">
+                  <option value="Visa">Visa</option>
+                  <option value="Mastercard">Mastercard</option>
+                  <option value="Amex">Amex</option>
+                </select>
+                <input id="cardLast4" value="4242" maxlength="4" placeholder="Last 4" />
+                <select id="paymentScenario">
+                  <option value="succeed">succeed</option>
+                  <option value="fail">fail (card_declined)</option>
+                </select>
+              </div>
+              <button class="btn btn-accent" onclick="confirmPayment()">2. Confirm Payment</button>
+            </div>
+
+            <hr class="divider" />
+            <h4>Order Payment Transactions</h4>
+            <div id="orderPaymentsList" class="stack-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>HMAC-SHA256 Webhook Simulator</h3>
+              <span class="muted">Idempotent Event Store</span>
+            </div>
+            <div class="form-stack">
+              <div class="grid-2">
+                <div>
+                  <label class="field-label">Event ID</label>
+                  <div class="input-group">
+                    <input id="webhookEventId" />
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateWebhookEventId()">New</button>
+                  </div>
+                </div>
+                <div>
+                  <label class="field-label">Event Type</label>
+                  <select id="webhookEventType">
+                    <option value="payment_intent.succeeded">payment_intent.succeeded</option>
+                    <option value="payment_intent.payment_failed">payment_intent.payment_failed</option>
+                    <option value="charge.refunded">charge.refunded</option>
+                  </select>
+                </div>
+              </div>
+              <label class="field-label">Signed Header (X-Webhook-Signature)</label>
+              <input id="webhookSignature" placeholder="Click 'Sign Payload' or enter invalid signature to test 401" />
+              <div class="row-gap">
+                <button class="btn btn-secondary" onclick="signWebhookDemo()">Sign Demo Payload</button>
+                <button class="btn btn-primary" onclick="sendWebhook()">Deliver Webhook</button>
+              </div>
+              <p class="muted small">Tip: Deliver the same Event ID twice to verify idempotent deduplication (<code>processed: false</code>).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: JWT & ARCHITECTURE -->
+      <div id="tab-jwt" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <h3>Decoded Access Token (JWT Claims)</h3>
+            <pre id="jwtClaimsView" class="code-box">Not signed in.</pre>
+            <label class="field-label">Stored Refresh Token</label>
+            <pre id="refreshTokenView" class="code-box">None</pre>
+          </div>
+          <div class="card">
+            <h3>API Architecture Highlights</h3>
+            <ul class="feature-list">
+              <li><strong>JWT + Refresh Rotation:</strong> Short-lived access tokens + SHA-256 hashed refresh tokens with reuse detection revoking all active sessions on replay.</li>
+              <li><strong>Atomic Checkout:</strong> EF Core SQLite transactions deduct inventory only when all items pass stock validation, honoring <code>Idempotency-Key</code>.</li>
+              <li><strong>Stripe-Style Payments:</strong> Payment Intents, simulated card confirm outcomes, full/partial Admin refunds, and constant-time HMAC-SHA256 webhook verification.</li>
+              <li><strong>Unified Error Envelope:</strong> Global middleware converts domain exceptions and auth challenges into consistent <code>ApiResponse&lt;T&gt;</code> payloads with <code>TraceId</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANE: LIVE HTTP INSPECTOR -->
+    <aside class="inspector-pane">
+      <div class="inspector-header">
+        <div>
+          <h3>Live HTTP Inspector</h3>
+          <span id="inspectorMeta" class="muted">Ready</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="clearInspector()">Clear</button>
+      </div>
+      <div class="inspector-section">
+        <div class="inspector-label">Request</div>
+        <pre id="inspectorRequest" class="code-box">// Trigger any action to inspect the raw HTTP request</pre>
+      </div>
+      <div class="inspector-section">
+        <div class="inspector-label">Response</div>
+        <pre id="inspectorResponse" class="code-box">// Response JSON &amp; headers will appear here</pre>
+      </div>
+    </aside>
+  </main>
+
+  <!-- AUTH MODAL -->
+  <div id="authModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="card-header">
+        <h3>Account Authentication</h3>
+        <button class="btn btn-secondary btn-sm" onclick="closeAuthModal()">✕</button>
+      </div>
+      <div class="two-col">
+        <form onsubmit="submitLogin(event)" class="form-stack">
+          <h4>Sign In</h4>
+          <input id="loginEmail" type="email" placeholder="Email" required />
+          <input id="loginPassword" type="password" placeholder="Password" required />
+          <button type="submit" class="btn btn-primary">Login</button>
+        </form>
+        <form onsubmit="submitRegister(event)" class="form-stack">
+          <h4>Register Customer</h4>
+          <input id="regName" placeholder="Full Name" required />
+          <input id="regEmail" type="email" placeholder="Email" required />
+          <input id="regPassword" type="password" minlength="6" placeholder="Password (min 6 chars)" required />
+          <button type="submit" class="btn btn-accent">Create Account</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

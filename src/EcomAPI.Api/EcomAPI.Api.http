@@ -1,0 +1,75 @@
+@Host = http://localhost:5097
+
+### 1. Health Check
+GET {{Host}}/api/v1/health
+Accept: application/json
+
+### 2. Login as Demo Customer
+# @name customerLogin
+POST {{Host}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "alex@ecomapi.dev",
+  "password": "Customer@123"
+}
+
+### 3. Get Current User Profile
+GET {{Host}}/api/v1/auth/me
+Authorization: Bearer {{customerLogin.response.body.data.tokens.accessToken}}
+
+### 4. List Products (with filters & sorting)
+GET {{Host}}/api/v1/products?category=Audio&sortBy=price_asc&inStock=true&page=1&pageSize=12
+Accept: application/json
+
+### 5. List Categories
+GET {{Host}}/api/v1/products/categories
+Accept: application/json
+
+### 6. Create Order (Atomic + Idempotency-Key + Coupon)
+# @name createOrder
+POST {{Host}}/api/v1/orders
+Authorization: Bearer {{customerLogin.response.body.data.tokens.accessToken}}
+Idempotency-Key: http-file-demo-order-001
+Content-Type: application/json
+
+{
+  "items": [
+    {
+      "productId": "aaaa0001-0000-0000-0000-000000000001",
+      "quantity": 1
+    }
+  ],
+  "couponCode": "SAVE10",
+  "shippingAddress": {
+    "fullName": "Alex Mercer",
+    "line1": "742 Evergreen Terrace",
+    "city": "Austin",
+    "state": "TX",
+    "postalCode": "78701",
+    "country": "US"
+  }
+}
+
+### 7. Create Payment Intent
+# @name createIntent
+POST {{Host}}/api/v1/payments/intent
+Authorization: Bearer {{customerLogin.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{
+  "orderId": "{{createOrder.response.body.data.id}}",
+  "provider": "StripeSimulator"
+}
+
+### 8. Confirm Payment
+POST {{Host}}/api/v1/payments/confirm
+Authorization: Bearer {{customerLogin.response.body.data.tokens.accessToken}}
+Content-Type: application/json
+
+{
+  "providerIntentId": "{{createIntent.response.body.data.providerIntentId}}",
+  "cardBrand": "Visa",
+  "cardLast4": "4242",
+  "scenario": "succeed"
+}

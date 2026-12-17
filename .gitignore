@@ -1,0 +1,24 @@
+## .NET / Visual Studio / Rider
+bin/
+obj/
+*.user
+*.suo
+*.sln.docstates
+.vs/
+.idea/
+TestResults/
+coverage/
+
+## Local database & environment overrides
+*.db
+*.db-shm
+*.db-wal
+/data/
+!/src/EcomAPI.Api/Data/
+appsettings.Local.json
+.env
+
+## OS
+.DS_Store
+Thumbs.db
+

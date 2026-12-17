@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EcomAPI.Api/EcomAPI.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EcomAPI.Tests/EcomAPI.Tests.csproj" />
+  </Folder>
+</Solution>
